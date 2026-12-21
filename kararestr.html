@@ -42,7 +42,8 @@
 </div>
 
 <script>
-    const API_KEY = '1c29d09807b9c254';
+    // Google Apps Script のウェブアプリURLを設定してください（末尾は /exec）。
+    const GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzosKQTgqb2s1Um009yJG98xpajh15Rvc4yulj7eeqbNVp6V4yyuNZSrzUgQOxY776uDA/exec';
 
     window.addEventListener('DOMContentLoaded', () => {
         tryFullScreen();
@@ -98,42 +99,72 @@
         return Math.round(R * c); // メートル単位で四捨五入
     }
 
-    async function fetchShops(userLat, userLng) {
+    function fetchShops(userLat, userLng) {
         const statusEl = document.getElementById('status');
 
-        // 距離順ソートのため、まず3km以内（range=5）の店舗を多め（count=100）に取得
-        const targetApiUrl = `https://webservice.recruit.co.jp/hotpepper/gourmet/v1/?key=${API_KEY}&lat=${userLat}&lng=${userLng}&range=5&karaoke=1&count=100&format=json`;
-        const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(targetApiUrl)}`;
+        if (!GAS_ENDPOINT || GAS_ENDPOINT.includes('ここにGAS')) {
+            statusEl.innerHTML = '<span class="text-red-200 font-bold">GASの接続先URLが設定されていません。</span>';
+            return;
+        }
 
-        try {
-            const response = await fetch(proxyUrl);
-            if (!response.ok) {
-                throw new Error(`HTTP Error: ${response.status}`);
+        statusEl.textContent = '近くの店舗を検索・並び替え中...';
+
+        // GitHub Pages からGASを呼び出すため、CORS制約を避けるJSONP方式を使用。
+        const callbackName = 'hotpepperCallback_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+        const script = document.createElement('script');
+        const timeoutId = setTimeout(() => {
+            cleanup();
+            statusEl.innerHTML = '<span class="text-red-200 font-bold">店舗情報の取得がタイムアウトしました。時間をおいて再度お試しください。</span>';
+        }, 20000);
+
+        function cleanup() {
+            clearTimeout(timeoutId);
+            if (script.parentNode) script.parentNode.removeChild(script);
+            try { delete window[callbackName]; } catch (_) { window[callbackName] = undefined; }
+        }
+
+        window[callbackName] = (data) => {
+            cleanup();
+
+            if (!data || data.error) {
+                console.error('GAS response:', data);
+                statusEl.innerHTML = '<span class="text-red-200 font-bold">' +
+                    escapeHtml(data && data.message ? data.message : 'APIからのデータ取得に失敗しました。') +
+                    '</span>';
+                return;
             }
-            const data = await response.json();
 
-            if (!data.results || !data.results.shop || data.results.shop.length === 0) {
+            const found = data.results && data.results.shop ? data.results.shop : [];
+            if (found.length === 0) {
                 statusEl.textContent = '3km以内にカラオケがあるお店は見つかりませんでした。';
                 return;
             }
 
-            // 各店舗の距離を計算してプロパティに追加
-            const shops = data.results.shop.map(shop => {
-                const distance = calculateDistance(userLat, userLng, shop.lat, shop.lng);
-                return { ...shop, distance };
-            });
-
-            // 距離が短い順（近い順）に並び替え
+            const shops = found.map(shop => ({
+                ...shop,
+                distance: calculateDistance(userLat, userLng, Number(shop.lat), Number(shop.lng))
+            }));
             shops.sort((a, b) => a.distance - b.distance);
+            renderResults(shops.slice(0, 10), shops.length);
+        };
 
-            // 先頭10件のみ切り出して表示
-            const top10Shops = shops.slice(0, 10);
-            renderResults(top10Shops, shops.length);
+        const params = new URLSearchParams({
+            lat: String(userLat),
+            lng: String(userLng),
+            callback: callbackName
+        });
+        script.src = GAS_ENDPOINT + (GAS_ENDPOINT.includes('?') ? '&' : '?') + params.toString();
+        script.onerror = () => {
+            cleanup();
+            statusEl.innerHTML = '<span class="text-red-200 font-bold">GASに接続できませんでした。公開設定とURLをご確認ください。</span>';
+        };
+        document.head.appendChild(script);
+    }
 
-        } catch (error) {
-            console.error(error);
-            statusEl.innerHTML = '<span class="text-red-200 font-bold">APIからのデータ取得に失敗しました。</span>';
-        }
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[ch]);
     }
 
     function renderResults(shops, totalFound) {
@@ -144,11 +175,13 @@
 
         shops.forEach(shop => {
             const photoUrl = shop.photo?.mobile?.l || shop.logo_image || '';
-            const genreName = shop.genre?.name || '飲食店';
-            const station = shop.station_name ? `${shop.station_name}駅` : '';
-            const mobileAccess = shop.mobile_access || shop.address || '';
-            const catchText = shop.catch || '';
-            const url = shop.urls?.pc || '#';
+            const genreName = escapeHtml(shop.genre?.name || '飲食店');
+            const station = shop.station_name ? `${escapeHtml(shop.station_name)}駅` : '';
+            const mobileAccess = escapeHtml(shop.mobile_access || shop.address || '');
+            const catchText = escapeHtml(shop.catch || '');
+            const shopName = escapeHtml(shop.name || '店舗名不明');
+            const url = /^https:\/\//i.test(shop.urls?.pc || '') ? shop.urls.pc : '#';
+            const safePhotoUrl = /^https:\/\//i.test(photoUrl) ? photoUrl : 'https://via.placeholder.com/85?text=No+Image';
 
             // 距離の表示テキスト（1000m未満はm表記、1km以上はkm表記）
             const distanceStr = shop.distance < 1000
@@ -162,10 +195,10 @@
             card.rel = 'noopener';
 
             card.innerHTML = `
-                <img class="shop-thumb" src="${photoUrl}" alt="${shop.name}" onerror="this.src='https://via.placeholder.com/85?text=No+Image'">
+                <img class="shop-thumb" src="${safePhotoUrl}" alt="${shopName}" onerror="this.src='https://via.placeholder.com/85?text=No+Image'">
                 <div class="flex-1 flex flex-col justify-center min-w-0">
                     <span class="text-[11px] font-bold text-[#1e3a8a]">${genreName} ${station ? '• ' + station : ''}（${distanceStr}）</span>
-                    <h2 class="text-[15px] font-bold my-0.5 leading-tight whitespace-nowrap overflow-hidden text-ellipsis">${shop.name}</h2>
+                    <h2 class="text-[15px] font-bold my-0.5 leading-tight whitespace-nowrap overflow-hidden text-ellipsis">${shopName}</h2>
                     <p class="text-[12px] text-gray-500 mb-0.5 leading-tight">📍 ${mobileAccess}</p>
                     ${catchText ? `<p class="text-[12px] text-gray-600 leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${catchText}</p>` : ''}
                 </div>
