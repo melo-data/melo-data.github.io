@@ -319,11 +319,18 @@
 
         <!-- 音楽ニュース（末尾に移設） -->
 
-        <!-- 近くのカラオケ設置店を探す（別枠・別ページへの外部リンク） -->
+        <!-- 近くのカラオケ設置店・江戸川歩けばバナー -->
         <div class="mt-2 pt-4 border-t border-gray-200">
-            <button onclick="location.href='./kararestr.html'" class="w-full bg-white border-2 border-[#1e3a8a] text-[#1e3a8a] rounded-2xl shadow-sm py-4 flex items-center justify-center font-bold text-base active:bg-blue-50 transition-colors">
-                <span class="material-icons mr-2">place</span>近くのカラオケ設置店を探す
-            </button>
+            <div class="flex items-stretch justify-center gap-2">
+                <button onclick="location.href='./kararestr.html'" class="flex-1 basis-0 min-w-0 h-[76px] box-border bg-white border-2 border-[#1e3a8a] text-[#1e3a8a] rounded-2xl shadow-sm px-1 flex items-center justify-center font-bold text-[11px] leading-tight active:bg-blue-50 transition-colors">
+                    <span class="material-icons mr-1 text-sm">place</span>
+                    <span>近くのカラオケ<br>設置店を探す</span>
+                </button>
+                <a href="https://shulavan.github.io/games/karaoke.html" target="_blank" rel="noopener noreferrer" aria-label="江戸川歩けば" class="flex-1 basis-0 min-w-0 h-[76px] box-border px-2 py-3 flex items-center justify-center gap-2 bg-[#080d17] border-[3px] border-[#d8b64e] rounded-[20px] shadow-[0_2px_8px_rgba(0,0,0,0.25)] active:opacity-80 transition-opacity">
+                    <img src="https://shulavan.github.io/img/karaoke-512.png" alt="" class="w-8 h-8 flex-shrink-0 object-contain">
+                    <span class="text-[#e5c45d] font-serif font-bold text-[clamp(12px,3.5vw,17px)] leading-tight tracking-wide whitespace-nowrap">江戸川歩けば</span>
+                </a>
+            </div>
         </div>
 
         <!-- フッター -->
